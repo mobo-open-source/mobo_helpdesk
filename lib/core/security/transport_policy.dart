@@ -1,8 +1,7 @@
-import 'package:flutter/foundation.dart';
-
 /// Whether plain `http://` servers may be used.
 ///
-/// Only in debug builds, so developers can test against a local Odoo server.
-/// Release builds are HTTPS-only (and Android blocks cleartext traffic there),
-/// so credentials and session cookies never travel unencrypted in production.
-const bool allowInsecureHttp = kDebugMode;
+/// Enabled in every build, like mobo CRM: Odoo servers are entered by the user
+/// and some (self-hosted or Easy Instance addresses) are not HTTPS. Android
+/// allows cleartext through `network_security_config.xml`; iOS through
+/// `NSAppTransportSecurity` in `Info.plist`.
+const bool allowInsecureHttp = true;

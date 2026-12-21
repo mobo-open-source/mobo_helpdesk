@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:odoo_rpc/odoo_rpc.dart';
 
+import '../../network/odoo_http_client.dart';
 import '../../security/self_signed.dart';
 import '../../session/models/session_model.dart';
 
@@ -302,7 +303,7 @@ class AuthService {
     sessionId,
   }) async {
     try {
-      final client = OdooClient(url);
+      final client = OdooClient(url, httpClient: OdooHttpClient());
       final OdooSession session;
       int userId = 0;
 

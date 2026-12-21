@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:odoo_rpc/odoo_rpc.dart';
 
 import '../../../../core/auth/services/auth_service.dart';
+import '../../../../core/network/device_user_agent.dart';
+import '../../../../core/network/odoo_http_client.dart';
 
 /// Abstract remote datasource for login-related operations with an Odoo server.
 ///
@@ -31,6 +33,9 @@ abstract class LoginRemoteDatasource {
   ///   - [username]: Login username.
   ///   - [password]: Login password.
   ///
+  ///   - [sessionId]: a signed-in session (one Odoo's login form opened),
+  ///     checked as it is instead of signing in.
+  ///
   /// Returns:
   ///   `true` if the `web_enterprise` module is installed, `false` otherwise.
   ///
@@ -41,8 +46,9 @@ abstract class LoginRemoteDatasource {
     String url,
     String database,
     String username,
-    String password,
-  );
+    String password, {
+    String? sessionId,
+  });
 }
 
 /// Concrete implementation of [LoginRemoteDatasource] using raw HTTP calls and the `odoo_rpc` package.
@@ -64,7 +70,8 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
       final HttpClient httpClient = HttpClient()
         ..connectionTimeout = const Duration(seconds: 12)
         ..idleTimeout = const Duration(seconds: 10)
-        ..maxConnectionsPerHost = 5;
+        ..maxConnectionsPerHost = 5
+        ..userAgent = DeviceUserAgent.value;
 
       final String responseBody;
       try {
@@ -114,8 +121,9 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
     String url,
     String database,
     String username,
-    String password,
-  ) async {
+    String password, {
+    String? sessionId,
+  }) async {
     try {
       String normalizedUrl = url.trim();
       if (!normalizedUrl.startsWith('http://') &&
@@ -126,9 +134,19 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
         normalizedUrl = normalizedUrl.substring(0, normalizedUrl.length - 1);
       }
 
-      final client = OdooClient(normalizedUrl);
+      final signedIn = sessionId == null
+          ? null
+          : OdooSession.fromSessionInfo(
+              await AuthService().getSessionInfo(normalizedUrl, sessionId),
+            ).updateSessionId(sessionId);
+      final client = OdooClient(
+        normalizedUrl,
+        sessionId: signedIn,
+        httpClient: OdooHttpClient(),
+      );
 
-      final session = await client.authenticate(database, username, password);
+      final session =
+          signedIn ?? await client.authenticate(database, username, password);
 
       try {
         final count = await client.callKw({

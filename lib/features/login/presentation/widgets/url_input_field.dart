@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hugeicons/hugeicons.dart';
-import 'package:dropdown_button2/dropdown_button2.dart';
 
 import '../bloc/login_bloc.dart';
 import '../../../../core/security/transport_policy.dart';
@@ -104,75 +103,87 @@ class UrlInputField extends StatelessWidget {
                 prefixIcon: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(width: 10),
-
-                    const HugeIcon(
-                      icon: HugeIcons.strokeRoundedServerStack01,
-                      size: 20,
-                      color: Colors.black54,
+                    const Padding(
+                      padding: EdgeInsets.only(left: 12, right: 8),
+                      child: HugeIcon(
+                        icon: HugeIcons.strokeRoundedServerStack01,
+                        size: 20,
+                        color: Colors.black54,
+                      ),
                     ),
-
-                    const SizedBox(width: 10),
-
-                    DropdownButtonHideUnderline(
-                      child: DropdownButton2<String>(
-                        value: state.protocol,
-                        items: [if (allowInsecureHttp) 'http://', 'https://']
-                            .map(
-                              (p) => DropdownMenuItem(
-                                value: p,
+                    Container(
+                      height: 48,
+                      width: 72,
+                      decoration: BoxDecoration(
+                        border: Border(
+                          right: BorderSide(
+                            color: Colors.black.withValues(alpha: 0.2),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                      child: PopupMenuButton<String>(
+                        initialValue: state.protocol,
+                        padding: EdgeInsets.zero,
+                        color: Colors.white,
+                        constraints: const BoxConstraints(
+                          minWidth: 72,
+                          maxWidth: 72,
+                        ),
+                        itemBuilder: (context) =>
+                            [if (allowInsecureHttp) 'http://', 'https://']
+                                .map(
+                                  (p) => PopupMenuItem<String>(
+                                    value: p,
+                                    child: Text(
+                                      p,
+                                      style: GoogleFonts.manrope(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                        onSelected: (v) =>
+                            context.read<LoginBloc>().add(ProtocolChanged(v)),
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
                                 child: Text(
-                                  p,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w500,
+                                  state.protocol,
+                                  style: GoogleFonts.manrope(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
                                     color: Colors.black,
                                   ),
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                            )
-                            .toList(),
-                        onChanged: (v) =>
-                            context.read<LoginBloc>().add(ProtocolChanged(v!)),
-
-                        buttonStyleData: const ButtonStyleData(
-                          padding: EdgeInsets.zero,
-                          height: 36,
-                        ),
-                        menuItemStyleData: const MenuItemStyleData(
-                          padding: EdgeInsets.symmetric(horizontal: 4),
-                        ),
-
-                        iconStyleData: const IconStyleData(
-                          icon: SizedBox.shrink(),
-                        ),
-
-                        dropdownStyleData: DropdownStyleData(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(8),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 14,
+                                color: Colors.black54,
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-
-                    const Icon(
-                      Icons.keyboard_arrow_down,
-                      size: 16,
-                      color: Colors.black54,
-                    ),
-
-                    SizedBox(width: 5),
-                    const SizedBox(
-                      height: 39,
-                      child: VerticalDivider(
-                        width: 1,
-                        thickness: 1,
-                        color: Colors.black12,
-                      ),
-                    ),
-                    SizedBox(width: 5),
+                    const SizedBox(width: 8),
                   ],
+                ),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 0,
+                  minHeight: 0,
                 ),
                 suffixIcon: state.isLoading
                     ? Padding(

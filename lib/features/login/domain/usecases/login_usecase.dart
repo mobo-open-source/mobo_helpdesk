@@ -18,13 +18,15 @@ class LoginUseCase {
   /// Returns `null` if authentication fails.
   ///
   /// If [isAddAccount] is false, existing accounts may be cleared
-  /// before saving the new session.
+  /// before saving the new session. A signed-in [sessionId] (one Odoo's login
+  /// form opened) is kept as the sign-in instead of signing in again.
   Future<SessionModel?> login({
     required String url,
     required String database,
     required String username,
     required String password,
     bool isAddAccount = false,
+    String? sessionId,
   }) async {
     return await loginRepo.login(
       url: url,
@@ -32,6 +34,7 @@ class LoginUseCase {
       username: username,
       password: password,
       isAddAccount: isAddAccount,
+      sessionId: sessionId,
     );
   }
 

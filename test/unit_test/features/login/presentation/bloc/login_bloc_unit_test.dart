@@ -121,9 +121,15 @@ void main() {
         return bloc;
       },
       act: (bloc) => bloc.add(const FetchDatabases('https://abc.com')),
+      // A hidden list: the test HTTP client answers the login page with a
+      // 400, so the server picks no database, and none is remembered.
       expect: () => [
         isA<LoginState>().having((s) => s.isLoading, 'isLoading', true),
-        isA<LoginState>().having((s) => s.urlError, 'urlError', isNotEmpty),
+        isA<LoginState>().having(
+          (s) => s.urlError,
+          'urlError',
+          'The database manager has been disabled by the administrator',
+        ),
         isA<LoginState>().having((s) => s.isLoading, 'isLoading', false),
       ],
       verify: (_) {

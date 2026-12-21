@@ -5,10 +5,12 @@ import 'package:mobo_helpdesk/core/storage/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/network/connectivity_service.dart';
+import '../../../../core/network/odoo_http_client.dart';
 import '../../../../core/session/company_session_manager.dart';
 import '../../../../core/session/database_expiry.dart';
 import '../../../../core/session/models/session_model.dart';
 import '../../../../core/usecases/reset_session_usecase.dart';
+import '../../data/services/odoo_server_database.dart';
 import '../../domain/usecases/fetch_database_usecase.dart';
 import '../../domain/entities/database_entity.dart';
 import '../../domain/usecases/load_url_history_usecase.dart';
@@ -94,6 +96,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         protocol: allowInsecureHttp ? event.protocol : 'https://',
         databases: [],
         selectedDatabase: null,
+        serverPicksDatabase: false,
+        databaseSettled: false,
         urlError: "",
       ),
     );
@@ -137,6 +141,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
           url: domain,
           databases: [],
           selectedDatabase: null,
+          serverPicksDatabase: false,
+          databaseSettled: false,
           urlError: 'Only secure servers (https://) are supported.',
           isLoading: false,
         ),
@@ -150,6 +156,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         url: domain,
         databases: [],
         selectedDatabase: null,
+        serverPicksDatabase: false,
+        databaseSettled: false,
         urlError: "",
         isLoading: domain.isNotEmpty,
       ),
@@ -196,6 +204,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         urlError: "",
         databases: [],
         selectedDatabase: null,
+        serverPicksDatabase: false,
+        databaseSettled: false,
       ),
     );
 
@@ -227,8 +237,15 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
           selectedDb = result.first.name;
         }
 
-        emit(state.copyWith(databases: dbNames, selectedDatabase: selectedDb));
-      } else {
+        emit(
+          state.copyWith(
+            databases: dbNames,
+            selectedDatabase: selectedDb,
+            serverPicksDatabase: false,
+            databaseSettled: false,
+          ),
+        );
+      } else if (!await _settleHiddenDatabase(event.fullUrl, emit)) {
         emit(
           state.copyWith(
             urlError: LoginErrorFormatter.formatUrlError(
@@ -239,15 +256,60 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         );
       }
     } catch (error) {
-      emit(
-        state.copyWith(
-          urlError: LoginErrorFormatter.formatUrlError(error, event.fullUrl),
-        ),
-      );
+      // An HTML page instead of the list, e.g. from a proxy that blocks it,
+      // can still come from a server that picks its own database.
+      if (!('$error'.contains('FormatException') &&
+          await _settleHiddenDatabase(event.fullUrl, emit))) {
+        emit(
+          state.copyWith(
+            urlError: LoginErrorFormatter.formatUrlError(error, event.fullUrl),
+          ),
+        );
+      }
     }
 
-    emit(state.copyWith(isLoading: false));
+    // A settled database is kept: there is no field left to choose it in.
+    emit(
+      state.copyWith(
+        isLoading: false,
+        selectedDatabase: state.databaseSettled ? state.selectedDatabase : null,
+      ),
+    );
   }
+
+  /// Settles the database of the server at [fullUrl], which hides its list
+  /// (`list_db = False`): its own, as its login page does in a browser, else
+  /// the one last signed into on it. Returns whether either applied; a
+  /// changed address is left to the lookup for the new one.
+  Future<bool> _settleHiddenDatabase(
+    String fullUrl,
+    Emitter<LoginState> emit,
+  ) async {
+    if (await OdooHttpClient.run(
+      (client) =>
+          OdooServerDatabase.serverPicksDatabase(fullUrl, client: client),
+    )) {
+      if (_isStaleLookup(fullUrl)) return true;
+      emit(state.copyWith(serverPicksDatabase: true, databaseSettled: true));
+      return true;
+    }
+    final remembered = await OdooServerDatabase.rememberedDatabase(fullUrl);
+    if (remembered == null) return false;
+    if (_isStaleLookup(fullUrl)) return true;
+    emit(
+      state.copyWith(
+        databases: [remembered],
+        selectedDatabase: remembered,
+        databaseSettled: true,
+      ),
+    );
+    return true;
+  }
+
+  /// Whether the address on screen is no longer [fullUrl], the one a lookup
+  /// was started for.
+  bool _isStaleLookup(String fullUrl) =>
+      '${state.protocol}${state.url.trim()}' != fullUrl;
 
   void _onPasswordVisibility(
     TogglePasswordVisibility event,
@@ -290,19 +352,36 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
           .trim();
       final fullUrl = event.protocol + cleanUrl;
 
+      // Empty when the server picks its own database (its list is hidden):
+      // the account signs in through its login page, which tells which one it
+      // is, and that session is the sign-in rather than a second one.
+      final signedIn = event.serverPicksDatabase && event.database.isEmpty
+          ? await OdooHttpClient.run(
+              (client) => OdooServerDatabase.signInOnServerDatabase(
+                serverUrl: fullUrl,
+                login: event.username.trim(),
+                password: event.password.trim(),
+                client: client,
+              ),
+            )
+          : null;
+      final database = signedIn?.database ?? event.database;
+
       final isEnterprise = await fetchDatabasesUseCase.isEnterpriseDatabase(
         fullUrl,
-        event.database,
+        database,
         event.username.trim(),
         event.password.trim(),
+        sessionId: signedIn?.sessionId,
       );
       if (isEnterprise) {
         final session = await loginUseCase.login(
           url: fullUrl,
-          database: event.database,
+          database: database,
           username: event.username.trim(),
           password: event.password.trim(),
           isAddAccount: event.isAddAccount,
+          sessionId: signedIn?.sessionId,
         );
 
         if (session == null) {
@@ -326,7 +405,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
               userName: session.userName ?? '',
               userId: session.userId ?? 0,
               url: event.protocol + event.url,
-              database: event.database,
+              database: database,
             );
 
             final prev = event.currentSession;
@@ -396,6 +475,16 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         );
       }
     } catch (error) {
+      // From the database lookup above, matched on the type ahead of the text
+      // checks below.
+      if (error is ServerDatabaseTwoFactorRequired) {
+        emit(state.copyWith(isLoading: false, requiresTotp: true));
+        return;
+      }
+      if (error is ServerDatabaseSignInException) {
+        emit(state.copyWith(isLoading: false, credentialError: error.message));
+        return;
+      }
       if (error.toString().contains("Module Missing")) {
         emit(
           state.copyWith(isLoading: false, credentialError: "Module Missing"),

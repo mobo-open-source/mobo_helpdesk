@@ -64,6 +64,14 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<!-- Odoo servers are entered by the user and some (self-hosted or
+		     http:// Easy Instance addresses) are not HTTPS. Same setting as
+		     mobo CRM. -->
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo to use as your profile picture.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

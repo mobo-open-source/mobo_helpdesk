@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -21,6 +22,7 @@ import '../../../../core/widgets/restart_widget.dart';
 import '../../../main/presentation/pages/main_layout_page.dart';
 import '../../../login/presentation/pages/url_database_screen.dart';
 import '../../../login/presentation/widgets/access_denied_dialog.dart';
+import '../../domain/repositories/switch_account_repo.dart';
 import '../bloc/account_bloc.dart';
 
 /// A widget that displays a list of previously logged-in user accounts
@@ -299,6 +301,9 @@ class _LoggedInAccountsState extends State<LoggedInAccounts> {
     // Held so the dialog is only closed when it is still the top route.
     final navigator = Navigator.of(context, rootNavigator: false);
 
+    // Read before the account goes: its session id goes with it.
+    final sessionId = (account['sessionId'] ?? '').toString();
+
     try {
       await _storageService.removeAccountByIdentity(
         url: url,
@@ -327,6 +332,16 @@ class _LoggedInAccountsState extends State<LoggedInAccounts> {
         username: userLogin,
       );
     } catch (_) {}
+
+    // Nothing on the device could end its session once it is gone, so it is
+    // ended on the server now rather than left live in Odoo's Devices.
+    unawaited(
+      CompanySessionManager.endServerSession(
+        url: url,
+        database: database,
+        sessionId: sessionId,
+      ),
+    );
 
     navigator.pop();
     if (!mounted) return;
@@ -426,6 +441,8 @@ class _LoggedInAccountsState extends State<LoggedInAccounts> {
               barrierDismissible: true,
               builder: (_) => const AccessDeniedDialog(),
             );
+          } else if (state.message == SavedSessionExpiredException.message) {
+            CustomSnackBar.showError(context, state.message!);
           } else {
             CustomSnackBar.showError(
               context,

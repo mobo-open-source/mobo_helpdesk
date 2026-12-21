@@ -13,8 +13,10 @@ import '../datasources/login_local_datasource.dart';
 import '../datasources/login_remote_datasource.dart';
 import '../datasources/reset_password_remote_datasource.dart';
 import '../models/database_model.dart';
+import '../services/odoo_server_database.dart';
 import '../../../../core/storage/session_token_store.dart';
 import '../../../../core/security/transport_policy.dart';
+import '../../../../core/network/odoo_http_client.dart';
 
 /// Implementation of [LoginRepo] that handles authentication,
 /// database retrieval, session management, and TOTP verification.
@@ -39,20 +41,23 @@ class LoginRepoImpl implements LoginRepo {
 
   /// Checks whether the given database is an Enterprise database.
   ///
-  /// Requires valid [url], [database], [username], and [password].
+  /// Requires valid [url], [database], [username], and [password]; a
+  /// signed-in [sessionId] is checked as it is instead of signing in.
   /// Returns `true` if the database is Enterprise, otherwise `false`.
   @override
   Future<bool> isEnterpriseDatabase(
     String url,
     String database,
     String username,
-    String password,
-  ) async {
+    String password, {
+    String? sessionId,
+  }) async {
     final versionInfo = await remoteDataSource.fetchVersionInfo(
       url,
       database,
       username,
       password,
+      sessionId: sessionId,
     );
 
     return versionInfo;
@@ -72,6 +77,8 @@ class LoginRepoImpl implements LoginRepo {
   ///
   /// Saves session and account details locally on success.
   /// If [isAddAccount] is false, previously stored accounts are cleared.
+  /// A signed-in [sessionId] is kept as the sign-in, as a two-factor login's
+  /// is, instead of signing in again.
   ///
   /// Returns a [SessionModel] if login is successful, otherwise `null`.
   @override
@@ -81,12 +88,14 @@ class LoginRepoImpl implements LoginRepo {
     required String username,
     required String password,
     bool isAddAccount = false,
+    String? sessionId,
   }) async {
     final success = await CompanySessionManager.loginAndSaveSession(
       serverUrl: url,
       database: database,
       userLogin: username,
       password: password,
+      totpSessionId: sessionId,
     );
 
     if (!success) return null;
@@ -180,7 +189,11 @@ class LoginRepoImpl implements LoginRepo {
       allowedCompanies: allowedCompanies,
     );
 
-    final client = OdooClient(serverUrl, sessionId: session);
+    final client = OdooClient(
+      serverUrl,
+      sessionId: session,
+      httpClient: OdooHttpClient(),
+    );
 
     final count = await client.callKw({
       'model': 'ir.module.module',
@@ -235,11 +248,29 @@ class LoginRepoImpl implements LoginRepo {
       };
     }
 
+    // Empty when the server picks its own database (its list is hidden): the
+    // session the code was entered on tells which one it is.
+    final sessionDatabase = database.isNotEmpty
+        ? database
+        : await OdooHttpClient.run(
+            (client) => OdooServerDatabase.databaseOfSession(
+              serverUrl: serverUrl,
+              sessionId: sessionId,
+              client: client,
+            ),
+          );
+    if (sessionDatabase == null || sessionDatabase.isEmpty) {
+      return {
+        'success': false,
+        'message': 'Invalid code or authentication failed',
+      };
+    }
+
     final bool success;
     try {
       success = await CompanySessionManager.loginAndSaveSession(
         serverUrl: serverUrl,
-        database: database,
+        database: sessionDatabase,
         userLogin: username.trim(),
         password: password.trim(),
         totpSessionId: sessionId,
@@ -267,7 +298,7 @@ class LoginRepoImpl implements LoginRepo {
       'companyName': session?.companyName,
       'isSystem': session?.isSystem,
       'url': serverUrl,
-      'database': database,
+      'database': sessionDatabase,
       'image': '',
     });
 
@@ -278,7 +309,7 @@ class LoginRepoImpl implements LoginRepo {
     await SessionTokenStore.setActive(sessionId);
     await prefs.setString('username', username);
     await prefs.setString('url', serverUrl);
-    await prefs.setString('database', database);
+    await prefs.setString('database', sessionDatabase);
     await prefs.setBool('logoutAction', false);
     await prefs.setBool('isLoggedIn', true);
 

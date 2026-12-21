@@ -6,6 +6,8 @@ import '../../../../core/session/company_session_manager.dart';
 import '../../../../core/session/models/session_model.dart';
 import '../../../../core/storage/storage_service.dart';
 import '../../../../core/utils/odoo_field_resolver.dart';
+import '../../../login/data/services/odoo_server_database.dart';
+import '../../../../core/network/odoo_http_client.dart';
 
 /// Repository implementation responsible for switching between user accounts.
 ///
@@ -60,7 +62,11 @@ class SwitchAccountRepoImpl implements SwitchAccountRepo {
       allowedCompanies: [],
     );
 
-    final client = OdooClient(normalizedUrl, sessionId: dummySession);
+    final client = OdooClient(
+      normalizedUrl,
+      sessionId: dummySession,
+      httpClient: OdooHttpClient(),
+    );
 
     bool isManager = false;
     bool isUser = false;
@@ -91,6 +97,12 @@ class SwitchAccountRepoImpl implements SwitchAccountRepo {
       isManager = results[0];
       isBaseSystem = results[1];
       isUser = results[2];
+    } on OdooSessionExpiredException {
+      throw const SavedSessionExpiredException();
+    } on FormatException {
+      // Odoo's HTML page where JSON was due: the session is gone, or
+      // `db_name` moved the server to another database.
+      throw const SavedSessionExpiredException();
     } catch (e) {
       // If we cannot connect to Odoo server or session is invalid, deny switch
       throw Exception("Access Denied");
@@ -173,5 +185,6 @@ class SwitchAccountRepoImpl implements SwitchAccountRepo {
     OdooFieldResolver.clearCache();
 
     await CompanySessionManager.getCurrentSession();
+    await OdooServerDatabase.rememberDatabase(normalizedUrl, database);
   }
 }

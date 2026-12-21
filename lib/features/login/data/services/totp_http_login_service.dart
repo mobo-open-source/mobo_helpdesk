@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../../core/network/device_user_agent.dart';
+
 /// Drives Odoo's two-factor login over plain HTTP instead of an embedded
 /// browser.
 ///
@@ -548,7 +550,8 @@ class OdooTotpHttpClient {
     Duration timeout = const Duration(seconds: 20),
   }) async {
     final client = HttpClient()
-      ..connectionTimeout = const Duration(seconds: 15);
+      ..connectionTimeout = const Duration(seconds: 15)
+      ..userAgent = DeviceUserAgent.value;
     try {
       final request = await client.postUrl(
         _parseBase(serverUrl).resolve('web/session/get_session_info'),
