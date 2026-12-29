@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 import 'package:mobo_helpdesk/app/themes/app_colors.dart';
 
+/// An icon and its colour.
 class IconConfig {
   final IconData icon;
   final Color color;

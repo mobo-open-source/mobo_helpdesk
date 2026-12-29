@@ -75,26 +75,14 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
 
       final String responseBody;
       try {
-        final request = await httpClient.postUrl(
-          Uri.parse('$normalizedUrl/web/database/list'),
-        );
-
-        request.headers.set('Content-Type', 'application/json');
-        request.write(
-          jsonEncode({
-            'jsonrpc': '2.0',
-            'method': 'call',
-            'params': {},
-            'id': 1,
-          }),
-        );
-
-        final response = await request.close();
-        responseBody = await response.transform(utf8.decoder).join();
+        responseBody = await _requestDatabaseList(
+          httpClient,
+          normalizedUrl,
+        ).timeout(const Duration(seconds: 15));
       } finally {
-        // Closed on failure too, so a server that cannot be reached does not
-        // leave the connection behind.
-        httpClient.close();
+        // Closed on failure too, so a server that cannot be reached, or that
+        // never answers, does not leave the connection behind.
+        httpClient.close(force: true);
       }
 
       final jsonResponse = jsonDecode(responseBody);
@@ -110,6 +98,21 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
       // left every failure looking the same.
       throw 'Error fetching database list: $error';
     }
+  }
+
+  /// Asks for the list and reads the whole answer, for one limit on both.
+  Future<String> _requestDatabaseList(HttpClient httpClient, String url) async {
+    final request = await httpClient.postUrl(
+      Uri.parse('$url/web/database/list'),
+    );
+
+    request.headers.set('Content-Type', 'application/json');
+    request.write(
+      jsonEncode({'jsonrpc': '2.0', 'method': 'call', 'params': {}, 'id': 1}),
+    );
+
+    final response = await request.close();
+    return response.transform(utf8.decoder).join();
   }
 
   /// Authenticates the user and checks for the presence of the Enterprise module (`web_enterprise`).
@@ -142,7 +145,7 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
       final client = OdooClient(
         normalizedUrl,
         sessionId: signedIn,
-        httpClient: OdooHttpClient(),
+        httpClient: OdooHttpClient(JsonCookiesClient()),
       );
 
       final session =
@@ -155,7 +158,11 @@ class LoginRemoteDatasourceImpl extends LoginRemoteDatasource {
           'args': [
             [
               ['name', '=', 'web_enterprise'],
-              ['state', '=', 'installed'],
+              [
+                'state',
+                'in',
+                ['installed', 'to upgrade'],
+              ],
             ],
           ],
           'kwargs': {},

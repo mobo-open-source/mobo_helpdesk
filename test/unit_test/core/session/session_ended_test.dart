@@ -327,6 +327,12 @@ class _Server {
         {'id': 2},
       ], setCookie: setCookie);
     }
+    // Odoo without a health page: told apart from a proxy's 404 by this.
+    if (path == '/web/webclient/version_info') {
+      return _json({
+        'result': {'server_version': '15.0'},
+      });
+    }
     return http.Response('not found', 404);
   }
 

@@ -1,13 +1,13 @@
 import 'package:mobo_helpdesk/features/account/domain/repositories/switch_account_repo.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:odoo_rpc/odoo_rpc.dart';
 
+import '../../../../core/auth/services/auth_service.dart';
 import '../../../../core/session/company_session_manager.dart';
 import '../../../../core/session/models/session_model.dart';
+import '../../../../core/storage/session_token_store.dart';
 import '../../../../core/storage/storage_service.dart';
 import '../../../../core/utils/odoo_field_resolver.dart';
 import '../../../login/data/services/odoo_server_database.dart';
-import '../../../../core/network/odoo_http_client.dart';
 
 /// Repository implementation responsible for switching between user accounts.
 ///
@@ -32,7 +32,10 @@ class SwitchAccountRepoImpl implements SwitchAccountRepo {
   Future<void> switchAccount(Map<String, dynamic> user) async {
     final url = user['url'] ?? '';
     final database = user['database'] ?? '';
-    final sessionId = user['sessionId'] ?? '';
+    // The account list may have been read before Odoo renewed the id.
+    final sessionId = SessionTokenStore.latest(
+      (user['sessionId'] ?? '').toString(),
+    );
     final userId = user['userId'] ?? 0;
     final serverVersion = user['serverVersion'] ?? '';
 
@@ -47,68 +50,15 @@ class SwitchAccountRepoImpl implements SwitchAccountRepo {
     final match = regExp.firstMatch(serverVersion);
     final int majorVersion = match != null ? int.parse(match.group(1)!) : 18;
 
-    final dummySession = OdooSession(
-      id: sessionId,
+    // Bounded so an unreachable server fails the switch instead of leaving it
+    // waiting on the socket, and inside the caller's own limit, so a switch
+    // reported as failed does not go through afterwards.
+    final (:isManager, :isBaseSystem, :isUser) = await _groupsOf(
+      url: normalizedUrl,
+      sessionId: sessionId,
       userId: userId,
-      partnerId: user['partnerId'] ?? 0,
-      userLogin: user['userLogin'] ?? '',
-      userName: user['userName'] ?? '',
-      userLang: user['userLang'] ?? 'en_US',
-      userTz: user['userTimezone'] ?? 'UTC',
-      isSystem: user['isSystem'] ?? false,
-      dbName: database,
-      serverVersion: serverVersion,
-      companyId: user['companyId'] ?? 1,
-      allowedCompanies: [],
-    );
-
-    final client = OdooClient(
-      normalizedUrl,
-      sessionId: dummySession,
-      httpClient: OdooHttpClient(),
-    );
-
-    bool isManager = false;
-    bool isUser = false;
-    bool isBaseSystem = false;
-
-    // Odoo 18+ takes the user id as well; older releases check the caller.
-    Future<bool> hasGroup(String group) async {
-      final result = await client
-          .callKw({
-            'model': 'res.users',
-            'method': 'has_group',
-            'args': majorVersion >= 18 ? [userId, group] : [group],
-            'kwargs': {},
-          })
-          // Bounded so an unreachable server fails the switch instead of
-          // leaving it waiting on the socket.
-          .timeout(const Duration(seconds: 15));
-      return result == true;
-    }
-
-    try {
-      // Independent checks, asked together rather than one after the other.
-      final results = await Future.wait([
-        hasGroup('helpdesk.group_helpdesk_manager'),
-        hasGroup('base.group_system'),
-        hasGroup('helpdesk.group_helpdesk_user'),
-      ]);
-      isManager = results[0];
-      isBaseSystem = results[1];
-      isUser = results[2];
-    } on OdooSessionExpiredException {
-      throw const SavedSessionExpiredException();
-    } on FormatException {
-      // Odoo's HTML page where JSON was due: the session is gone, or
-      // `db_name` moved the server to another database.
-      throw const SavedSessionExpiredException();
-    } catch (e) {
-      // If we cannot connect to Odoo server or session is invalid, deny switch
-      throw Exception("Access Denied");
-    } finally {
-      client.close();
-    }
+      majorVersion: majorVersion,
+    ).timeout(const Duration(seconds: 25));
 
     if (!isManager && !isUser && !isBaseSystem) {
       throw Exception("Access Denied");
@@ -186,5 +136,63 @@ class SwitchAccountRepoImpl implements SwitchAccountRepo {
 
     await CompanySessionManager.getCurrentSession();
     await OdooServerDatabase.rememberDatabase(normalizedUrl, database);
+  }
+
+  /// The groups the saved session's user is in.
+  ///
+  /// Throws [SavedSessionExpiredException] only when Odoo no longer has the
+  /// session, and [ServerUnreachableException] or a network error when that
+  /// can't be told: neither says anything about the user's rights.
+  Future<({bool isManager, bool isBaseSystem, bool isUser})> _groupsOf({
+    required String url,
+    required String sessionId,
+    required dynamic userId,
+    required int majorVersion,
+  }) async {
+    if (sessionId.isEmpty) throw const SavedSessionExpiredException();
+    final info = await CompanySessionManager.sessionInfoOf(
+      serverUrl: url,
+      sessionId: sessionId,
+    );
+    if (info == null || '${info['uid']}' != '$userId') {
+      throw const SavedSessionExpiredException();
+    }
+
+    // Odoo 18+ takes the user id as well; older releases check the caller.
+    Future<bool> hasGroup(String group) async {
+      final result = await AuthService().callKwWithSession(
+        url: Uri.parse(url).origin,
+        sessionId: sessionId,
+        payload: {
+          'jsonrpc': '2.0',
+          'method': 'call',
+          'params': {
+            'model': 'res.users',
+            'method': 'has_group',
+            'args': majorVersion >= 18 ? [userId, group] : [group],
+            'kwargs': {},
+          },
+          'id': 1,
+        },
+      );
+      return result == true;
+    }
+
+    try {
+      // Independent checks, asked together rather than one after the other.
+      final results = await Future.wait([
+        hasGroup('helpdesk.group_helpdesk_manager'),
+        hasGroup('base.group_system'),
+        hasGroup('helpdesk.group_helpdesk_user'),
+      ]);
+      return (
+        isManager: results[0],
+        isBaseSystem: results[1],
+        isUser: results[2],
+      );
+    } catch (e) {
+      if (AuthService().isAccessError(e)) throw Exception("Access Denied");
+      rethrow;
+    }
   }
 }

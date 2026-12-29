@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../app/themes/app_colors.dart';
 
+/// Shows the date picker in the app's style.
 class CustomDatePicker {
   static Future<DateTime?> show({
     required BuildContext context,

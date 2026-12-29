@@ -1,6 +1,7 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter/material.dart';
 
+/// The light and dark themes.
 class AppTheme {
   AppTheme._();
 

@@ -2,7 +2,6 @@ import 'package:odoo_rpc/odoo_rpc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/session/company_session_manager.dart';
-import '../../../../core/utils/app_logger.dart';
 import '../../../../core/widgets/api_validation_error.dart';
 import '../../domain/entities/rating_entity.dart';
 import '../models/dashboard_model.dart';
@@ -159,8 +158,6 @@ class DashboardRemoteDatasourceImpl implements DashboardRemoteDatasource {
       final errorMsg = extractOdooError(e);
       throw errorMsg;
     } catch (e) {
-      // The generic message below hides the cause; log it.
-      AppLogger.warning('Dashboard fetch failed: $e');
       final errorText = e.toString().toLowerCase();
 
       if (errorText.contains('connection refused')) {

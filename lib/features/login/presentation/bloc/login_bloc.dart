@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobo_helpdesk/core/storage/storage_service.dart';
@@ -65,6 +66,13 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
   Timer? _debounce;
 
+  /// Raised by every edit of the address and every lookup, so an answer that
+  /// arrives after either is recognised as outdated.
+  int _databaseCheck = 0;
+
+  /// The database to select once the address on screen has been looked up.
+  String? _preferredDatabase;
+
   LoginBloc({
     required this.fetchDatabasesUseCase,
     required this.loadUrlHistoryUseCase,
@@ -90,6 +98,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     ProtocolChanged event,
     Emitter<LoginState> emit,
   ) async {
+    _debounce?.cancel();
+    _databaseCheck++;
     emit(
       state.copyWith(
         // http:// is accepted in debug builds only (see transport_policy.dart).
@@ -103,7 +113,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     );
 
     if (state.url.isNotEmpty) {
-      add(FetchDatabases('${event.protocol}${state.url.trim()}'));
+      add(FetchDatabases('${state.protocol}${state.url.trim()}'));
     }
   }
 
@@ -121,6 +131,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
   void _onUrlChanged(UrlChanged event, Emitter<LoginState> emit) {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _databaseCheck++;
+    _preferredDatabase = event.database;
 
     String raw = event.url.trim();
     String detectedProtocol = state.protocol;
@@ -198,6 +210,9 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     FetchDatabases event,
     Emitter<LoginState> emit,
   ) async {
+    final check = ++_databaseCheck;
+    bool outdated() => check != _databaseCheck;
+
     emit(
       state.copyWith(
         isLoading: true,
@@ -212,7 +227,9 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     try {
       // Self-signed / private-CA servers need the user's explicit approval of
       // their exact certificate before any credentials are sent.
-      if (!await serverTrustCheck(event.fullUrl)) {
+      final trusted = await serverTrustCheck(event.fullUrl);
+      if (outdated()) return;
+      if (!trusted) {
         emit(
           state.copyWith(
             urlError: 'The server certificate was not trusted.',
@@ -224,15 +241,15 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
       final List<DatabaseEntity> result = await fetchDatabasesUseCase
           .fetchDatabases(event.fullUrl);
+      if (outdated()) return;
 
       if (result.isNotEmpty) {
         final dbNames = result.map((e) => e.name).toList();
 
         String? selectedDb;
 
-        if (state.selectedDatabase != null &&
-            dbNames.contains(state.selectedDatabase)) {
-          selectedDb = state.selectedDatabase;
+        if (dbNames.contains(_preferredDatabase)) {
+          selectedDb = _preferredDatabase;
         } else if (result.length == 1) {
           selectedDb = result.first.name;
         }
@@ -245,7 +262,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
             databaseSettled: false,
           ),
         );
-      } else if (!await _settleHiddenDatabase(event.fullUrl, emit)) {
+      } else if (!await _settleHiddenDatabase(event.fullUrl, emit, outdated)) {
+        if (outdated()) return;
         emit(
           state.copyWith(
             urlError: LoginErrorFormatter.formatUrlError(
@@ -256,10 +274,12 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         );
       }
     } catch (error) {
+      if (outdated()) return;
       // An HTML page instead of the list, e.g. from a proxy that blocks it,
       // can still come from a server that picks its own database.
       if (!('$error'.contains('FormatException') &&
-          await _settleHiddenDatabase(event.fullUrl, emit))) {
+          await _settleHiddenDatabase(event.fullUrl, emit, outdated))) {
+        if (outdated()) return;
         emit(
           state.copyWith(
             urlError: LoginErrorFormatter.formatUrlError(error, event.fullUrl),
@@ -268,34 +288,30 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
       }
     }
 
-    // A settled database is kept: there is no field left to choose it in.
-    emit(
-      state.copyWith(
-        isLoading: false,
-        selectedDatabase: state.databaseSettled ? state.selectedDatabase : null,
-      ),
-    );
+    if (outdated()) return;
+    emit(state.copyWith(isLoading: false));
   }
 
   /// Settles the database of the server at [fullUrl], which hides its list
   /// (`list_db = False`): its own, as its login page does in a browser, else
   /// the one last signed into on it. Returns whether either applied; a
-  /// changed address is left to the lookup for the new one.
+  /// changed address ([outdated]) is left to the lookup for the new one.
   Future<bool> _settleHiddenDatabase(
     String fullUrl,
     Emitter<LoginState> emit,
+    bool Function() outdated,
   ) async {
     if (await OdooHttpClient.run(
       (client) =>
           OdooServerDatabase.serverPicksDatabase(fullUrl, client: client),
     )) {
-      if (_isStaleLookup(fullUrl)) return true;
+      if (outdated()) return true;
       emit(state.copyWith(serverPicksDatabase: true, databaseSettled: true));
       return true;
     }
     final remembered = await OdooServerDatabase.rememberedDatabase(fullUrl);
     if (remembered == null) return false;
-    if (_isStaleLookup(fullUrl)) return true;
+    if (outdated()) return true;
     emit(
       state.copyWith(
         databases: [remembered],
@@ -305,11 +321,6 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     );
     return true;
   }
-
-  /// Whether the address on screen is no longer [fullUrl], the one a lookup
-  /// was started for.
-  bool _isStaleLookup(String fullUrl) =>
-      '${state.protocol}${state.url.trim()}' != fullUrl;
 
   void _onPasswordVisibility(
     TogglePasswordVisibility event,
@@ -422,7 +433,10 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
               await restoreString('url', event.previousUrl);
               await restoreString('database', event.previousDatabase);
-              await SessionTokenStore.setActive(prev.sessionId);
+              await SessionTokenStore.setActive(
+                // Odoo may have renewed it since the account was left.
+                SessionTokenStore.latest(prev.sessionId),
+              );
               await restoreString('userName', prev.userName);
               await restoreString('userLogin', prev.userLogin);
               await restoreInt('userId', prev.userId);

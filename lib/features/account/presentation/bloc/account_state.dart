@@ -1,5 +1,6 @@
 part of 'account_bloc.dart';
 
+/// How far an account action has got.
 enum ConfigurationStatus { initial, loading, success, failure }
 
 /// State class for [AccountBloc].

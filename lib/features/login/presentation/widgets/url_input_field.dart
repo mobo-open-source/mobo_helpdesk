@@ -59,17 +59,10 @@ class UrlInputField extends StatelessWidget {
 
           onSelected: (selection) {
             final bloc = context.read<LoginBloc>();
-            bloc.add(UrlChanged(selection));
             final domainKey = LoginBloc.extractDomain(selection);
             final entry =
                 state.urlHistory[selection] ?? state.urlHistory[domainKey];
-            if (entry != null && entry['db']?.isNotEmpty == true) {
-              Future.delayed(const Duration(milliseconds: 900), () {
-                if (entry['db'] != null) {
-                  bloc.add(DatabaseSelected(entry['db']!));
-                }
-              });
-            }
+            bloc.add(UrlChanged(selection, database: entry?['db']));
           },
           fieldViewBuilder: (context, ctrl, focusNode, onSubmitted) {
             if (ctrl.text != state.url) {

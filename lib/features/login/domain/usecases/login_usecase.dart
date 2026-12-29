@@ -41,8 +41,14 @@ class LoginUseCase {
   /// Checks whether a specific module is installed.
   ///
   /// Requires the [moduleName] of the module to verify.
-  /// Returns `true` if the module is installed, otherwise `false`.
+  /// Returns `false` only when the server says it is not installed. The
+  /// sign-in just before this has found the module's user groups, so a check
+  /// that fails (the server restarting, say) is no reason to undo it.
   Future<bool> installCheck(String moduleName) async {
-    return await moduleRepo.isModuleInstalled(moduleName);
+    try {
+      return await moduleRepo.isModuleInstalled(moduleName);
+    } catch (_) {
+      return true;
+    }
   }
 }

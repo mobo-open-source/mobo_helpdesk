@@ -97,6 +97,39 @@ class SessionTokenStore {
     await clearAccountTokens();
   }
 
+  // ---- Renewed ids -------------------------------------------------------
+
+  /// The ids Odoo has replaced since the app started, and what with. A session
+  /// held in memory since before still carries the old one.
+  static final Map<String, String> _renewed = {};
+
+  /// The id Odoo last renewed [sessionId] to.
+  static String latest(String sessionId) {
+    var id = sessionId;
+    for (var next = _renewed[id]; next != null; next = _renewed[id]) {
+      id = next;
+    }
+    return id;
+  }
+
+  /// Records that Odoo renewed [previousId] to [id]; [replace] stores it.
+  static void noteRenewal(String previousId, String id) {
+    if (previousId != id && latest(id) != previousId) _renewed[previousId] = id;
+  }
+
+  /// Puts [id] wherever [previousId] is stored: the active session and the
+  /// saved accounts.
+  static Future<void> replace(String previousId, String id) async {
+    if (previousId.isEmpty || id.isEmpty || previousId == id) return;
+    if (await getActive() == previousId) await setActive(id);
+    final all = await _storage.readAll();
+    for (final entry in all.entries) {
+      if (entry.key.startsWith(_accountPrefix) && entry.value == previousId) {
+        await _storage.write(key: entry.key, value: id);
+      }
+    }
+  }
+
   // ---- Migration ---------------------------------------------------------
 
   /// One-time move of session ids that older builds left in plaintext

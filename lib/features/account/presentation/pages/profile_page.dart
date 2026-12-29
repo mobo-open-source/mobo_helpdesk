@@ -44,6 +44,7 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
+/// Loads the profile and fills its form.
 class ProfileInitializer extends StatefulWidget {
   const ProfileInitializer({super.key});
 

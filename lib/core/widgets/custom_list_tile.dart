@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hugeicons/hugeicons.dart';
 
-import '../../app/themes/app_colors.dart';
 
 /// A reusable list tile widget with consistent card styling and built-in context menu.
 ///

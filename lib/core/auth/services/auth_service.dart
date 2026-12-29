@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:odoo_rpc/odoo_rpc.dart';
 
 import '../../network/odoo_http_client.dart';
@@ -26,6 +27,9 @@ import '../../session/models/session_model.dart';
 /// - Handles differences in `has_group` method signature between Odoo versions.
 /// - Returns a rich [SessionModel] containing all necessary session and user context.
 class AuthService {
+  /// Applied to each request that carries a session id of its own.
+  static const Duration _timeout = Duration(seconds: 20);
+
   /// Parses the major version number from the Odoo server version string.
   ///
   /// Example: "18.0+e" → 18, "16.0" → 16
@@ -47,21 +51,24 @@ class AuthService {
     String url,
     String sessionId,
   ) async {
-    final response = await ioClient.post(
-      Uri.parse('$url/web/session/get_session_info'),
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Origin': url,
-        'Cookie': 'session_id=$sessionId',
-      },
-      body: jsonEncode({
-        "jsonrpc": "2.0",
-        "method": "call",
-        "params": {},
-        "id": 1,
-      }),
-    );
+    final response = await ioClient
+        .post(
+          Uri.parse('$url/web/session/get_session_info'),
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Origin': url,
+            'Cookie': 'session_id=$sessionId',
+            ...skipSessionRotationHeader,
+          },
+          body: jsonEncode({
+            "jsonrpc": "2.0",
+            "method": "call",
+            "params": {},
+            "id": 1,
+          }),
+        )
+        .timeout(_timeout);
     final data = jsonDecode(response.body);
     return Map<String, dynamic>.from(data['result']);
   }
@@ -74,15 +81,18 @@ class AuthService {
     required String sessionId,
     required Map<String, dynamic> payload,
   }) async {
-    final res = await ioClient.post(
-      Uri.parse('$url/web/dataset/call_kw'),
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
-        'Cookie': 'session_id=$sessionId',
-      },
-      body: jsonEncode(payload),
-    );
+    final res = await ioClient
+        .post(
+          Uri.parse('$url/web/dataset/call_kw'),
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+            'Cookie': 'session_id=$sessionId',
+            ...skipSessionRotationHeader,
+          },
+          body: jsonEncode(payload),
+        )
+        .timeout(_timeout);
 
     final data = jsonDecode(res.body);
     if (data['error'] != null) throw data['error'];
@@ -113,7 +123,11 @@ class AuthService {
             "args": [
               [
                 ['name', '=', 'helpdesk'],
-                ['state', '=', 'installed'],
+                [
+                  'state',
+                  'in',
+                  ['installed', 'to upgrade'],
+                ],
               ],
             ],
             "kwargs": {},
@@ -137,7 +151,11 @@ class AuthService {
         'args': [
           [
             ['name', '=', 'helpdesk'],
-            ['state', '=', 'installed'],
+            [
+              'state',
+              'in',
+              ['installed', 'to upgrade'],
+            ],
           ],
         ],
         'kwargs': {},
@@ -266,6 +284,8 @@ class AuthService {
     }
   }
 
+  String? _textOrNull(dynamic value) => value is String ? value : null;
+
   /// Helper method to parse company data returned from Odoo.
   ///
   /// Odoo sometimes returns company as a list `[id, name]` or as a map.
@@ -303,7 +323,10 @@ class AuthService {
     sessionId,
   }) async {
     try {
-      final client = OdooClient(url, httpClient: OdooHttpClient());
+      final client = OdooClient(
+        url,
+        httpClient: OdooHttpClient(JsonCookiesClient()),
+      );
       final OdooSession session;
       int userId = 0;
 
@@ -486,8 +509,11 @@ class AuthService {
           version: majorVersion,
           // Language and timezone sit in `user_context`; Odoo has no
           // top-level `lang` or `tz` in `session_info`.
-          userLang: (sessionInfo['user_context'] as Map?)?['lang'],
-          userTimezone: (sessionInfo['user_context'] as Map?)?['tz'],
+          // Either is `false` when the user has not set it.
+          userLang: _textOrNull((sessionInfo['user_context'] as Map?)?['lang']),
+          userTimezone: _textOrNull(
+            (sessionInfo['user_context'] as Map?)?['tz'],
+          ),
           partnerId: sessionInfo['partner_id'],
           companyId: company?['id'],
           companyName: company?['name'],

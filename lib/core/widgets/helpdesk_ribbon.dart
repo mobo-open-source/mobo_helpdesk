@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+/// The slanted ribbon across the corner of a card, such as "Archived".
 class HelpdeskRibbon extends StatelessWidget {
   final String text;
   final Color color;

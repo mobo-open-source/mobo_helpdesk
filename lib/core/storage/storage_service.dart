@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../session/models/session_model.dart';
@@ -22,7 +23,10 @@ class StorageService {
     await prefs.setString('userName', session.userName ?? '');
     await prefs.setString('userLogin', session.userLogin ?? '');
     await prefs.setInt('userId', session.userId ?? 0);
-    await SessionTokenStore.setActive(session.sessionId);
+    // The caller may have held [session] since before Odoo renewed its id.
+    await SessionTokenStore.setActive(
+      SessionTokenStore.latest(session.sessionId),
+    );
     await prefs.setString('serverVersion', session.serverVersion ?? '');
     await prefs.setString('userLang', session.userLang ?? '');
     await prefs.setInt('partnerId', session.partnerId ?? 0);
@@ -99,7 +103,7 @@ class StorageService {
         account['url'],
         account['database'],
         account['userLogin'],
-        sid.toString(),
+        SessionTokenStore.latest(sid.toString()),
       );
     }
 

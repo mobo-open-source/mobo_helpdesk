@@ -108,15 +108,9 @@ class _UrlDatabaseViewState extends State<UrlDatabaseView> {
       bloc.add(LoadUrlHistory(widget.initialUrl ?? 'https://'));
 
       if (widget.initialUrl != null) {
-        bloc.add(UrlChanged(widget.initialUrl!));
-
-        Future.delayed(const Duration(milliseconds: 900), () {
-          // Empty after a sign-in on a server that picks its own database,
-          // which leaves nothing to select.
-          if (widget.initialDatabase?.isNotEmpty ?? false) {
-            bloc.add(DatabaseSelected(widget.initialDatabase!));
-          }
-        });
+        bloc.add(
+          UrlChanged(widget.initialUrl!, database: widget.initialDatabase),
+        );
       }
     });
   }

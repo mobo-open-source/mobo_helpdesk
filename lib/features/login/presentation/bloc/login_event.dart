@@ -32,10 +32,13 @@ class ProtocolChanged extends LoginEvent {
 class UrlChanged extends LoginEvent {
   final String url;
 
-  const UrlChanged(this.url);
+  /// The database to select if the server at [url] lists it.
+  final String? database;
+
+  const UrlChanged(this.url, {this.database});
 
   @override
-  List<Object?> get props => [url];
+  List<Object?> get props => [url, database];
 }
 
 /// Event triggered when a database is selected by the user.

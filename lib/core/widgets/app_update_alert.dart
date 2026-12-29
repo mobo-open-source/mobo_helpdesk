@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:upgrader/upgrader.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'mobo/mobo_theme.dart';
 
@@ -54,7 +55,21 @@ class AppUpdateAlert extends UpgradeAlert {
   UpgradeAlertState createState() => _AppUpdateAlertState();
 }
 
+/// Opens the store itself when the user chooses to update.
 class _AppUpdateAlertState extends UpgradeAlertState {
+  // On iOS the package opens the listing in a web view inside the app, where
+  // the store page can't update anything. This opens the App Store itself.
+  @override
+  void onUserUpdated(BuildContext context, bool shouldPop) {
+    final url = widget.upgrader.currentAppStoreListingURL;
+    if (!widget.upgrader.state.upgraderOS.isIOS || url == null) {
+      super.onUserUpdated(context, shouldPop);
+      return;
+    }
+    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).ignore();
+    if (shouldPop) popNavigator(context);
+  }
+
   @override
   bool onCanPop() => !widget.upgrader.blocked();
 

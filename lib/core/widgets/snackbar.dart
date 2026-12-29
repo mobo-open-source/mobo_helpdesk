@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/themes/app_colors.dart';
 import '../navigation/navigation_keys.dart';
 
+/// What a snack bar reports, which sets its icon and colours.
 enum SnackBarType { info, success, warning, error }
 
 /// A utility class to show styled snack bars.
@@ -219,6 +220,7 @@ class CustomSnackBar {
   }
 }
 
+/// The icon and colours of one [SnackBarType].
 class _SnackBarColors {
   final IconData icon;
   final Color iconColor;

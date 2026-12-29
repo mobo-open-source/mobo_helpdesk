@@ -94,12 +94,15 @@ class LoginState extends Equatable {
     this.totpError,
   });
 
+  /// Tells [copyWith] apart from a `null`, which clears the database.
+  static const Object _unchanged = Object();
+
   LoginState copyWith({
     String? protocol,
     String? url,
     bool? isLoading,
     List<String>? databases,
-    String? selectedDatabase,
+    Object? selectedDatabase = _unchanged,
     bool? serverPicksDatabase,
     bool? databaseSettled,
     String? urlError,
@@ -130,7 +133,9 @@ class LoginState extends Equatable {
       url: url ?? this.url,
       isLoading: isLoading ?? this.isLoading,
       databases: databases ?? this.databases,
-      selectedDatabase: selectedDatabase,
+      selectedDatabase: identical(selectedDatabase, _unchanged)
+          ? this.selectedDatabase
+          : selectedDatabase as String?,
       serverPicksDatabase: serverPicksDatabase ?? this.serverPicksDatabase,
       databaseSettled: databaseSettled ?? this.databaseSettled,
       urlError: urlError ?? this.urlError,

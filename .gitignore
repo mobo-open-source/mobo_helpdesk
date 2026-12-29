@@ -27,3 +27,33 @@ doc/api/
 
 .flutter-plugins
 .flutter-plugins-dependencies
+
+# Signing keys and certificates
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+*.mobileprovision
+
+# Local configuration and API keys
+google-services.json
+GoogleService-Info.plist
+ios/Flutter/Config.xcconfig
+
+# Archives, builds, dumps and reports
+*.zip
+*.apk
+*.aab
+*.hprof
+*.log
+.kotlin/
+/android/build/
+coverage/
+analysis_output.txt
+
+# Editor files
+.idea/
+*.iml
+*.code-workspace
+.DS_Store

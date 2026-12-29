@@ -31,6 +31,7 @@ abstract class ProfileRemoteDatasource {
   );
 }
 
+/// Reads and writes the user's profile on the Odoo server.
 class ProfileRemoteDatasourceImpl implements ProfileRemoteDatasource {
   /// Loads user profile data from the server.
   ///
@@ -606,6 +607,7 @@ class ProfileRemoteDatasourceImpl implements ProfileRemoteDatasource {
   }
 }
 
+/// A field's name on the connected Odoo version, and the model it is on.
 class _ResolvedField {
   final String name;
   final String model;

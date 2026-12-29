@@ -90,9 +90,14 @@ class TeamFormUseCase {
 
   /// Checks whether a module identified by [moduleName] is installed.
   ///
-  /// Returns `true` if installed, otherwise `false`.
+  /// Returns `true` if installed, otherwise `false`, also when that could not
+  /// be read.
   Future<bool> installCheck(String moduleName) async {
-    return await moduleRepo.isModuleInstalled(moduleName);
+    try {
+      return await moduleRepo.isModuleInstalled(moduleName);
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Enables website-related modules for a team by [id].

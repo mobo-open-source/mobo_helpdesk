@@ -9,6 +9,7 @@ import 'package:mobo_helpdesk/features/tickets/presentation/widgets/status_bulle
 import '../../../../app/themes/app_colors.dart';
 import '../../../../core/events/profile_refresh_bus.dart';
 import '../../../../core/network/device_user_agent.dart';
+import '../../../../core/network/odoo_http_client.dart';
 import '../../../../core/widgets/confirmation_dialog_widget.dart';
 import '../../../../core/widgets/custom_kanban_board.dart';
 import '../../../../core/widgets/custom_kanban_tile.dart';
@@ -183,6 +184,7 @@ Widget buildKanbanView(
                             ? {
                                 "Cookie": "session_id=$sessionId",
                                 "User-Agent": DeviceUserAgent.value,
+                                ...skipSessionRotationHeader,
                               }
                             : null;
 
@@ -313,9 +315,8 @@ Widget buildKanbanView(
                         formatDeadline(ticket.slaDeadline),
                         style: TextStyle(
                           color:
-                              DateTime.tryParse(
-                                    ticket.slaDeadline,
-                                  )?.isBefore(DateTime.now()) ==
+                              DateTime.tryParse(ticket.slaDeadline)
+                                      ?.isBefore(DateTime.now()) ==
                                   true
                               ? AppColors.primary
                               : Colors.green,

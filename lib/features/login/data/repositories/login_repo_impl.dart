@@ -192,7 +192,7 @@ class LoginRepoImpl implements LoginRepo {
     final client = OdooClient(
       serverUrl,
       sessionId: session,
-      httpClient: OdooHttpClient(),
+      httpClient: OdooHttpClient(JsonCookiesClient()),
     );
 
     final count = await client.callKw({
@@ -201,7 +201,11 @@ class LoginRepoImpl implements LoginRepo {
       'args': [
         [
           ['name', '=', 'web_enterprise'],
-          ['state', '=', 'installed'],
+          [
+            'state',
+            'in',
+            ['installed', 'to upgrade'],
+          ],
         ],
       ],
       'kwargs': {},
@@ -237,8 +241,7 @@ class LoginRepoImpl implements LoginRepo {
       if (!enterpriseCheck) {
         return {
           'success': false,
-          'message':
-              "Helpdesk module is only available in Odoo Enterprise Edition. Please select an Enterprise database or contact your administrator.",
+          'message': "Helpdesk module is only available in Odoo Enterprise Edition. Please select an Enterprise database or contact your administrator.",
         };
       }
     } catch (e) {
