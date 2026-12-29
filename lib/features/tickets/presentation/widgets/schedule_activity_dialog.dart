@@ -14,6 +14,7 @@ import '../../../../di/injection_container.dart';
 import '../../domain/usecases/ticket_list_usecase.dart';
 import '../bloc/ticket_bloc.dart';
 
+/// Schedules an activity on a ticket.
 class ScheduleActivityDialog extends StatefulWidget {
   final int ticketId;
   final Map<String, dynamic>? activity;

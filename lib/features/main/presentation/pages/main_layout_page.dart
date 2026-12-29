@@ -33,6 +33,7 @@ import '../../../tickets/presentation/bloc/ticket_bloc.dart';
 import '../../../tickets/presentation/pages/ticket_main_view.dart';
 import '../bloc/main_layout_bloc.dart';
 import '../../../../core/security/biometric_lock.dart';
+import '../../../../core/widgets/app_update_alert.dart';
 
 /// Main entry screen of the application after successful authentication.
 ///
@@ -459,21 +460,25 @@ class _MainLayoutPageState extends State<MainLayoutPage>
       },
     );
 
-    return ListenableBuilder(
-      listenable: Listenable.merge([_locked, _hidden]),
-      builder: (context, _) => Stack(
-        children: [
-          Positioned.fill(child: content),
-          if (_hidden.value && !_locked.value)
-            Positioned.fill(
-              child: ColoredBox(
-                color: Theme.of(context).brightness == Brightness.dark
-                    ? Colors.black
-                    : Colors.white,
+    // The update check sits on this screen: it is reached only after sign-in
+    // and the app lock, so the dialog never covers either.
+    return AppUpdateAlert(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_locked, _hidden]),
+        builder: (context, _) => Stack(
+          children: [
+            Positioned.fill(child: content),
+            if (_hidden.value && !_locked.value)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Theme.of(context).brightness == Brightness.dark
+                      ? Colors.black
+                      : Colors.white,
+                ),
               ),
-            ),
-          if (_locked.value) _lockCover(context),
-        ],
+            if (_locked.value) _lockCover(context),
+          ],
+        ),
       ),
     );
   }

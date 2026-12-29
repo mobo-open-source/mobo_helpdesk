@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+/// Lets only digits and one decimal point be typed.
 class DecimalInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(

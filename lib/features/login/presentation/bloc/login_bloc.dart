@@ -1,14 +1,17 @@
 import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobo_helpdesk/core/storage/storage_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/network/connectivity_service.dart';
+import '../../../../core/network/odoo_http_client.dart';
 import '../../../../core/session/company_session_manager.dart';
 import '../../../../core/session/database_expiry.dart';
 import '../../../../core/session/models/session_model.dart';
 import '../../../../core/usecases/reset_session_usecase.dart';
+import '../../data/services/odoo_server_database.dart';
 import '../../domain/usecases/fetch_database_usecase.dart';
 import '../../domain/entities/database_entity.dart';
 import '../../domain/usecases/load_url_history_usecase.dart';
@@ -63,6 +66,13 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
   Timer? _debounce;
 
+  /// Raised by every edit of the address and every lookup, so an answer that
+  /// arrives after either is recognised as outdated.
+  int _databaseCheck = 0;
+
+  /// The database to select once the address on screen has been looked up.
+  String? _preferredDatabase;
+
   LoginBloc({
     required this.fetchDatabasesUseCase,
     required this.loadUrlHistoryUseCase,
@@ -88,18 +98,22 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     ProtocolChanged event,
     Emitter<LoginState> emit,
   ) async {
+    _debounce?.cancel();
+    _databaseCheck++;
     emit(
       state.copyWith(
         // http:// is accepted in debug builds only (see transport_policy.dart).
         protocol: allowInsecureHttp ? event.protocol : 'https://',
         databases: [],
         selectedDatabase: null,
+        serverPicksDatabase: false,
+        databaseSettled: false,
         urlError: "",
       ),
     );
 
     if (state.url.isNotEmpty) {
-      add(FetchDatabases('${event.protocol}${state.url.trim()}'));
+      add(FetchDatabases('${state.protocol}${state.url.trim()}'));
     }
   }
 
@@ -117,6 +131,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
   void _onUrlChanged(UrlChanged event, Emitter<LoginState> emit) {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
+    _databaseCheck++;
+    _preferredDatabase = event.database;
 
     String raw = event.url.trim();
     String detectedProtocol = state.protocol;
@@ -137,6 +153,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
           url: domain,
           databases: [],
           selectedDatabase: null,
+          serverPicksDatabase: false,
+          databaseSettled: false,
           urlError: 'Only secure servers (https://) are supported.',
           isLoading: false,
         ),
@@ -150,6 +168,8 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         url: domain,
         databases: [],
         selectedDatabase: null,
+        serverPicksDatabase: false,
+        databaseSettled: false,
         urlError: "",
         isLoading: domain.isNotEmpty,
       ),
@@ -190,19 +210,26 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     FetchDatabases event,
     Emitter<LoginState> emit,
   ) async {
+    final check = ++_databaseCheck;
+    bool outdated() => check != _databaseCheck;
+
     emit(
       state.copyWith(
         isLoading: true,
         urlError: "",
         databases: [],
         selectedDatabase: null,
+        serverPicksDatabase: false,
+        databaseSettled: false,
       ),
     );
 
     try {
       // Self-signed / private-CA servers need the user's explicit approval of
       // their exact certificate before any credentials are sent.
-      if (!await serverTrustCheck(event.fullUrl)) {
+      final trusted = await serverTrustCheck(event.fullUrl);
+      if (outdated()) return;
+      if (!trusted) {
         emit(
           state.copyWith(
             urlError: 'The server certificate was not trusted.',
@@ -214,21 +241,29 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
       final List<DatabaseEntity> result = await fetchDatabasesUseCase
           .fetchDatabases(event.fullUrl);
+      if (outdated()) return;
 
       if (result.isNotEmpty) {
         final dbNames = result.map((e) => e.name).toList();
 
         String? selectedDb;
 
-        if (state.selectedDatabase != null &&
-            dbNames.contains(state.selectedDatabase)) {
-          selectedDb = state.selectedDatabase;
+        if (dbNames.contains(_preferredDatabase)) {
+          selectedDb = _preferredDatabase;
         } else if (result.length == 1) {
           selectedDb = result.first.name;
         }
 
-        emit(state.copyWith(databases: dbNames, selectedDatabase: selectedDb));
-      } else {
+        emit(
+          state.copyWith(
+            databases: dbNames,
+            selectedDatabase: selectedDb,
+            serverPicksDatabase: false,
+            databaseSettled: false,
+          ),
+        );
+      } else if (!await _settleHiddenDatabase(event.fullUrl, emit, outdated)) {
+        if (outdated()) return;
         emit(
           state.copyWith(
             urlError: LoginErrorFormatter.formatUrlError(
@@ -239,14 +274,52 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         );
       }
     } catch (error) {
-      emit(
-        state.copyWith(
-          urlError: LoginErrorFormatter.formatUrlError(error, event.fullUrl),
-        ),
-      );
+      if (outdated()) return;
+      // An HTML page instead of the list, e.g. from a proxy that blocks it,
+      // can still come from a server that picks its own database.
+      if (!('$error'.contains('FormatException') &&
+          await _settleHiddenDatabase(event.fullUrl, emit, outdated))) {
+        if (outdated()) return;
+        emit(
+          state.copyWith(
+            urlError: LoginErrorFormatter.formatUrlError(error, event.fullUrl),
+          ),
+        );
+      }
     }
 
+    if (outdated()) return;
     emit(state.copyWith(isLoading: false));
+  }
+
+  /// Settles the database of the server at [fullUrl], which hides its list
+  /// (`list_db = False`): its own, as its login page does in a browser, else
+  /// the one last signed into on it. Returns whether either applied; a
+  /// changed address ([outdated]) is left to the lookup for the new one.
+  Future<bool> _settleHiddenDatabase(
+    String fullUrl,
+    Emitter<LoginState> emit,
+    bool Function() outdated,
+  ) async {
+    if (await OdooHttpClient.run(
+      (client) =>
+          OdooServerDatabase.serverPicksDatabase(fullUrl, client: client),
+    )) {
+      if (outdated()) return true;
+      emit(state.copyWith(serverPicksDatabase: true, databaseSettled: true));
+      return true;
+    }
+    final remembered = await OdooServerDatabase.rememberedDatabase(fullUrl);
+    if (remembered == null) return false;
+    if (outdated()) return true;
+    emit(
+      state.copyWith(
+        databases: [remembered],
+        selectedDatabase: remembered,
+        databaseSettled: true,
+      ),
+    );
+    return true;
   }
 
   void _onPasswordVisibility(
@@ -290,19 +363,36 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
           .trim();
       final fullUrl = event.protocol + cleanUrl;
 
+      // Empty when the server picks its own database (its list is hidden):
+      // the account signs in through its login page, which tells which one it
+      // is, and that session is the sign-in rather than a second one.
+      final signedIn = event.serverPicksDatabase && event.database.isEmpty
+          ? await OdooHttpClient.run(
+              (client) => OdooServerDatabase.signInOnServerDatabase(
+                serverUrl: fullUrl,
+                login: event.username.trim(),
+                password: event.password.trim(),
+                client: client,
+              ),
+            )
+          : null;
+      final database = signedIn?.database ?? event.database;
+
       final isEnterprise = await fetchDatabasesUseCase.isEnterpriseDatabase(
         fullUrl,
-        event.database,
+        database,
         event.username.trim(),
         event.password.trim(),
+        sessionId: signedIn?.sessionId,
       );
       if (isEnterprise) {
         final session = await loginUseCase.login(
           url: fullUrl,
-          database: event.database,
+          database: database,
           username: event.username.trim(),
           password: event.password.trim(),
           isAddAccount: event.isAddAccount,
+          sessionId: signedIn?.sessionId,
         );
 
         if (session == null) {
@@ -326,7 +416,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
               userName: session.userName ?? '',
               userId: session.userId ?? 0,
               url: event.protocol + event.url,
-              database: event.database,
+              database: database,
             );
 
             final prev = event.currentSession;
@@ -343,7 +433,10 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
 
               await restoreString('url', event.previousUrl);
               await restoreString('database', event.previousDatabase);
-              await SessionTokenStore.setActive(prev.sessionId);
+              await SessionTokenStore.setActive(
+                // Odoo may have renewed it since the account was left.
+                SessionTokenStore.latest(prev.sessionId),
+              );
               await restoreString('userName', prev.userName);
               await restoreString('userLogin', prev.userLogin);
               await restoreInt('userId', prev.userId);
@@ -396,6 +489,16 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
         );
       }
     } catch (error) {
+      // From the database lookup above, matched on the type ahead of the text
+      // checks below.
+      if (error is ServerDatabaseTwoFactorRequired) {
+        emit(state.copyWith(isLoading: false, requiresTotp: true));
+        return;
+      }
+      if (error is ServerDatabaseSignInException) {
+        emit(state.copyWith(isLoading: false, credentialError: error.message));
+        return;
+      }
       if (error.toString().contains("Module Missing")) {
         emit(
           state.copyWith(isLoading: false, credentialError: "Module Missing"),

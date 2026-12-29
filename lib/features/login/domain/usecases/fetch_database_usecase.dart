@@ -21,14 +21,22 @@ class FetchDatabaseUseCase {
 
   /// Checks whether the given database is an Enterprise database.
   ///
-  /// Requires valid [url], [database], [username], and [password].
+  /// Requires valid [url], [database], [username], and [password]; a
+  /// signed-in [sessionId] is checked as it is instead of signing in.
   /// Returns `true` if the database is Enterprise, otherwise `false`.
   Future<bool> isEnterpriseDatabase(
     String url,
     String database,
     String username,
-    String password,
-  ) {
-    return loginRepo.isEnterpriseDatabase(url, database, username, password);
+    String password, {
+    String? sessionId,
+  }) {
+    return loginRepo.isEnterpriseDatabase(
+      url,
+      database,
+      username,
+      password,
+      sessionId: sessionId,
+    );
   }
 }

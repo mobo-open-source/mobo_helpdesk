@@ -74,9 +74,6 @@ class ViewButtonsStyle {
 
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
-          // side: BorderSide(
-          //   color: Colors.black
-          // )
         ),
       ),
       child: Padding(

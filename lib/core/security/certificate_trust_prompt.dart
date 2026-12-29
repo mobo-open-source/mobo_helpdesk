@@ -36,6 +36,7 @@ Future<bool> ensureServerTrusted(String fullUrl) async {
   return false;
 }
 
+/// Shows the certificate a server presented and asks whether to trust it.
 class _CertificateDialog extends StatelessWidget {
   const _CertificateDialog(this.info);
 

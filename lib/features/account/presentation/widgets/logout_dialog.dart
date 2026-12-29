@@ -102,7 +102,8 @@ class LogoutDialogState extends State<LogoutDialog> {
   /// Steps:
   /// 1. Shows a loading dialog while processing
   /// 2. Waits briefly to allow UI feedback
-  /// 3. Clears session using [ResetSessionUseCase]
+  /// 3. Clears session using [ResetSessionUseCase], ending the sessions on
+  ///    the server
   /// 4. Resets and re-initializes dependency injection
   /// 5. Restarts the application statefully
   /// 6. Redirects user to [UrlDatabaseScreen]
@@ -163,7 +164,9 @@ class LogoutDialogState extends State<LogoutDialog> {
 
     await Future.delayed(const Duration(seconds: 2));
 
-    await ResetSessionUseCase().execute();
+    // Ends this account's session and those of the saved accounts it forgets
+    // on the server too, so none stays live in Odoo's Devices list.
+    await ResetSessionUseCase().execute(endServerSessions: true);
 
     await di.sl.reset();
     await di.init();

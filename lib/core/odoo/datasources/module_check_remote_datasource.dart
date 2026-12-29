@@ -1,3 +1,4 @@
+import '../../network/connectivity_service.dart';
 import '../../session/company_session_manager.dart';
 
 /// Abstract data source for checking whether a specific Odoo module is installed.
@@ -8,7 +9,8 @@ abstract class ModuleCheckRemoteDataSource {
   /// Checks if a specific Odoo module is installed and active.
   ///
   /// Returns `true` if the module with the given [moduleName] exists and its
-  /// state is `'installed'`.
+  /// state is `'installed'` (or `'to upgrade'`, which it still is). Throws when
+  /// Odoo does not say: a server in trouble has not lost its modules.
   ///
   /// Example:
   /// ```dart
@@ -22,36 +24,30 @@ abstract class ModuleCheckRemoteDataSource {
 /// Uses `CompanySessionManager.callKwWithCompany()` to perform module checks
 /// in the context of the currently selected company.
 ///
-/// **Strategy:**
-/// 1. First attempts to query `ir.module.module` for the exact module name.
-/// 2. If that fails (e.g., permission issues or module not accessible), falls back
-///    to a lightweight call on `account.move` to determine general system accessibility.
-///
-/// This fallback mechanism makes the check more robust across different user roles
-/// and permission levels.
+/// A failed query is thrown as it is: only the caller knows what a module that
+/// could not be checked means there.
 class ModuleCheckRemoteDataSourceImpl implements ModuleCheckRemoteDataSource {
   @override
   Future<bool> moduleCheck(String moduleName) async {
-    try {
-      final count = await CompanySessionManager.callKwWithCompany({
-        'model': 'ir.module.module',
-        'method': 'search_count',
-        'args': [
+    final count = await CompanySessionManager.callKwWithCompany({
+      'model': 'ir.module.module',
+      'method': 'search_count',
+      'args': [
+        [
+          ['name', '=', moduleName],
           [
-            ['name', '=', moduleName],
-            ['state', '=', 'installed'],
+            'state',
+            'in',
+            ['installed', 'to upgrade'],
           ],
         ],
-        'kwargs': {},
-      });
+      ],
+      'kwargs': {},
+    });
 
-      return (count ?? 0) > 0;
-    } catch (_) {
-      return await _fallbackCheck();
+    if (count is! int) {
+      throw ServerUnreachableException('Unexpected answer from the server.');
     }
-  }
-
-  Future<bool> _fallbackCheck() async {
-    return false;
+    return count > 0;
   }
 }

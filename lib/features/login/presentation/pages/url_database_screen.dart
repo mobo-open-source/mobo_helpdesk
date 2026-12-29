@@ -108,13 +108,9 @@ class _UrlDatabaseViewState extends State<UrlDatabaseView> {
       bloc.add(LoadUrlHistory(widget.initialUrl ?? 'https://'));
 
       if (widget.initialUrl != null) {
-        bloc.add(UrlChanged(widget.initialUrl!));
-
-        Future.delayed(const Duration(milliseconds: 900), () {
-          if (widget.initialDatabase != null) {
-            bloc.add(DatabaseSelected(widget.initialDatabase!));
-          }
-        });
+        bloc.add(
+          UrlChanged(widget.initialUrl!, database: widget.initialDatabase),
+        );
       }
     });
   }
@@ -195,7 +191,8 @@ class _UrlDatabaseViewState extends State<UrlDatabaseView> {
 
                         BlocBuilder<LoginBloc, LoginState>(
                           builder: (context, state) {
-                            if (state.databases.isNotEmpty) {
+                            if (!state.databaseSettled &&
+                                state.databases.isNotEmpty) {
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 30),
                                 child: const DatabaseDropdown(),
@@ -212,8 +209,9 @@ class _UrlDatabaseViewState extends State<UrlDatabaseView> {
 
                         BlocSelector<LoginBloc, LoginState, bool>(
                           selector: (state) =>
-                              state.databases.isEmpty ||
-                              (state.selectedDatabase == null),
+                              !state.serverPicksDatabase &&
+                              (state.databases.isEmpty ||
+                                  (state.selectedDatabase == null)),
                           builder: (context, isDisabled) {
                             return SizedBox(
                               width: double.infinity,
@@ -225,8 +223,12 @@ class _UrlDatabaseViewState extends State<UrlDatabaseView> {
                                         final state = context
                                             .read<LoginBloc>()
                                             .state;
+                                        // Empty when the server picks its own
+                                        // database; sign-in looks it up.
                                         String finalDb =
-                                            state.selectedDatabase ?? '';
+                                            state.serverPicksDatabase
+                                            ? ''
+                                            : state.selectedDatabase ?? '';
                                         String cleanUrl = state.url.trim();
                                         String protocolToUse = state.protocol;
 
@@ -262,6 +264,8 @@ class _UrlDatabaseViewState extends State<UrlDatabaseView> {
                                                     protocol: protocolToUse,
                                                     url: cleanUrl,
                                                     database: finalDb,
+                                                    serverPicksDatabase: state
+                                                        .serverPicksDatabase,
                                                     isAddAccount:
                                                         widget.isAddAccount,
                                                     currentSession:

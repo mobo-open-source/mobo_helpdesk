@@ -70,7 +70,7 @@ multi-company support, with secure login through Odoo sessions and biometric aut
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/mobo-suite/mobo_helpdesk.git
+   git clone https://github.com/mobo-open-source/mobo_helpdesk.git
    cd mobo_helpdesk
    ```
 
@@ -89,6 +89,10 @@ multi-company support, with secure login through Odoo sessions and biometric aut
 1. **Server Connection**: Upon first launch, enter your Odoo server URL and database name.
 2. **Authentication**: Log in using your Odoo credentials. Biometric login can be enabled from
    settings.
+
+## Contributing
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in [SECURITY.md](SECURITY.md).
 
 ## License
 

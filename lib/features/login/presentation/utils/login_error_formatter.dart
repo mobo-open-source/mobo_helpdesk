@@ -64,8 +64,8 @@ class LoginErrorFormatter {
     }
 
     if (errorStr.contains('db list failed')) {
-      return 'Database listing is disabled (list_db=false). Cannot fetch '
-          'databases automatically.';
+      // Odoo's own words for a hidden list with no database it picks.
+      return 'The database manager has been disabled by the administrator';
     }
 
     if (errorStr.contains('unauthorized') || errorStr.contains('403')) {
@@ -123,7 +123,8 @@ class LoginErrorFormatter {
     } else if (errorStr.contains('connection terminated during handshake')) {
       return 'Secure connection failed. The server may not support HTTPS or has an invalid SSL certificate. Try switching to HTTP or contact your administrator.';
     } else if (errorStr.contains('db list failed')) {
-      return 'Database listing is disabled (list_db=false). Cannot fetch databases automatically.';
+      // Odoo's own words for a hidden list with no database it picks.
+      return 'The database manager has been disabled by the administrator';
     } else {
       return 'Network error occurred. Please check your internet connection or server URL';
     }

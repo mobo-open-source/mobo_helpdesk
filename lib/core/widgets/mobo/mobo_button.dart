@@ -16,6 +16,7 @@ enum MoboButtonVariant {
   outlined,
 }
 
+/// The app's button.
 class MoboButton extends StatelessWidget {
   const MoboButton({
     super.key,

@@ -50,6 +50,10 @@ class CredentialScreen extends StatefulWidget {
   final bool isAddAccount;
   final SessionModel? currentSession;
 
+  /// The server hides its database list but picks its database by itself;
+  /// [database] is then empty and sign-in looks the name up.
+  final bool serverPicksDatabase;
+
   const CredentialScreen({
     super.key,
     required this.protocol,
@@ -61,6 +65,7 @@ class CredentialScreen extends StatefulWidget {
     this.previousDatabase,
     this.isAddAccount = false,
     this.currentSession,
+    this.serverPicksDatabase = false,
   });
 
   @override
@@ -435,6 +440,9 @@ class _CredentialScreenState extends State<CredentialScreen> {
                                                               .previousUrl,
                                                           previousDatabase: widget
                                                               .previousDatabase,
+                                                          serverPicksDatabase:
+                                                              widget
+                                                                  .serverPicksDatabase,
                                                         ),
                                                       );
                                                     }

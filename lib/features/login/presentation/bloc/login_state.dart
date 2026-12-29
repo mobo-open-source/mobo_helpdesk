@@ -24,6 +24,15 @@ class LoginState extends Equatable {
   final List<String> databases;
   final String? selectedDatabase;
 
+  /// Whether the server hides its database list (`list_db = False`) but picks
+  /// its own database, so there is none to choose and Next goes on without one.
+  final bool serverPicksDatabase;
+
+  /// The server hides its database list and the database is settled without
+  /// the user: its own ([serverPicksDatabase]) or the one last signed into on
+  /// it. The database field stays hidden then.
+  final bool databaseSettled;
+
   final String? urlError;
   final String? credentialError;
 
@@ -58,6 +67,8 @@ class LoginState extends Equatable {
     this.isLoading = false,
     this.databases = const [],
     this.selectedDatabase,
+    this.serverPicksDatabase = false,
+    this.databaseSettled = false,
     this.urlError = "",
     this.credentialError = "",
     this.urlSuggestions = const [],
@@ -83,12 +94,17 @@ class LoginState extends Equatable {
     this.totpError,
   });
 
+  /// Tells [copyWith] apart from a `null`, which clears the database.
+  static const Object _unchanged = Object();
+
   LoginState copyWith({
     String? protocol,
     String? url,
     bool? isLoading,
     List<String>? databases,
-    String? selectedDatabase,
+    Object? selectedDatabase = _unchanged,
+    bool? serverPicksDatabase,
+    bool? databaseSettled,
     String? urlError,
     String? credentialError,
     List<String>? urlSuggestions,
@@ -117,7 +133,11 @@ class LoginState extends Equatable {
       url: url ?? this.url,
       isLoading: isLoading ?? this.isLoading,
       databases: databases ?? this.databases,
-      selectedDatabase: selectedDatabase,
+      selectedDatabase: identical(selectedDatabase, _unchanged)
+          ? this.selectedDatabase
+          : selectedDatabase as String?,
+      serverPicksDatabase: serverPicksDatabase ?? this.serverPicksDatabase,
+      databaseSettled: databaseSettled ?? this.databaseSettled,
       urlError: urlError ?? this.urlError,
       credentialError: credentialError ?? this.credentialError,
       urlSuggestions: urlSuggestions ?? this.urlSuggestions,
@@ -151,6 +171,8 @@ class LoginState extends Equatable {
     isLoading,
     databases,
     selectedDatabase,
+    serverPicksDatabase,
+    databaseSettled,
     urlError,
     credentialError,
     urlSuggestions,

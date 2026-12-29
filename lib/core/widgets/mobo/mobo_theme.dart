@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../app/themes/app_colors.dart';
 
-// Design tokens the Mobo form kit (select field, text field, buttons) reads,
-// kept identical to the reference app's AppTheme so the widgets render the
-// same here. Scoped to this folder; the app's own theme is untouched.
-
+/// Colours and text styles of the Mobo form widgets: select field, text field
+/// and buttons.
+///
+/// Only for this folder; the app's own theme is in `app/themes/`.
 class AppTheme {
   static const Color primaryColor = AppColors.primary;
   static const Color white = Color(0xFFFFFFFF);
@@ -45,6 +45,7 @@ class AppTheme {
   );
 }
 
+/// Corner radii shared by the widgets.
 class AppRadius {
   static const double xs = 4;
   static const double sm = 8;
@@ -52,6 +53,7 @@ class AppRadius {
   static const double lg = 16;
 }
 
+/// Colours that stand for a status.
 class StatusColors {
   static const Color red = Color(0xFFEF4444);
 }

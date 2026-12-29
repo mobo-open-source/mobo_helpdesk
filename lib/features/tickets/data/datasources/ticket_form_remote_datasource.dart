@@ -6,6 +6,7 @@ import '../../../../core/utils/odoo_field_resolver.dart';
 import '../../../../core/utils/odoo_record_counts.dart';
 import '../../../../core/widgets/api_validation_error.dart';
 
+/// What the ticket form reads and writes.
 abstract class TicketFormRemoteDataSource {
   Future<List<Map<String, dynamic>>> loadTicketData(int id);
 
@@ -30,6 +31,7 @@ abstract class TicketFormRemoteDataSource {
   Future<void> convertOpportunity(Map<String, dynamic> data);
 }
 
+/// Reads and writes a ticket on the Odoo server.
 class TicketFormRemoteDataSourceImpl implements TicketFormRemoteDataSource {
   /// Fetches related records (names) for Many2many/Many fields.
   ///

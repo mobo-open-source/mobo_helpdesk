@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../../core/navigation/navigation_keys.dart';
 import '../../../../core/session/database_expiry.dart';
 import '../../../../core/usecases/reset_session_usecase.dart';
@@ -135,10 +136,15 @@ class _SplashScreenState extends State<SplashScreen> {
     // on every launch and the user is signed out once it has expired.
     if (isLoggedIn) {
       final prefs = await SharedPreferences.getInstance();
-      expired = await DatabaseExpiry.isExpired(
-        serverUrl: prefs.getString('url') ?? '',
-        sessionId: await SessionTokenStore.getActive() ?? '',
-      );
+      expired =
+          await DatabaseExpiry.isExpired(
+            serverUrl: prefs.getString('url') ?? '',
+            sessionId: await SessionTokenStore.getActive() ?? '',
+          ).timeout(
+            // A server that does not answer must not hold the splash.
+            const Duration(seconds: 15),
+            onTimeout: () => false,
+          );
       if (expired) {
         await ResetSessionUseCase().execute();
         isLoggedIn = false;

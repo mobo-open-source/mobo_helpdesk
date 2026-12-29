@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+/// A board with one column per stage, whose cards can be dragged between
+/// stages and within one.
 class CustomKanbanBoard<T extends Object> extends StatefulWidget {
   final List<T> data;
   final List<Map<String, dynamic>> stages;

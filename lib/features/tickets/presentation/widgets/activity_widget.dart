@@ -5,6 +5,7 @@ import '../../../../core/widgets/card_heading_divider.dart';
 import '../../data/models/ticket_model.dart';
 import 'activity_icon_map.dart';
 
+/// The icon of a ticket's next activity.
 class ActivityWidget extends StatelessWidget {
   final String icon;
   final VoidCallback? onTap;

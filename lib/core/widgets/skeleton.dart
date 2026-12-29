@@ -214,6 +214,7 @@ class KanbanViewShimmer extends StatelessWidget {
   }
 }
 
+/// Placeholder for a kanban column that is loading.
 class _KanbanColumnSkeleton extends StatelessWidget {
   final bool isDark;
   final int cards;
@@ -257,6 +258,7 @@ class _KanbanColumnSkeleton extends StatelessWidget {
   }
 }
 
+/// Placeholder for a kanban card that is loading.
 class _KanbanCardSkeleton extends StatelessWidget {
   final int variant;
 
