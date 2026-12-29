@@ -55,6 +55,7 @@ abstract class SlaPolicyListRemoteDatasource {
   Future<void> unArchivePolicy(int id);
 }
 
+/// Reads the SLA policies from the Odoo server.
 class SlaPolicyListRemoteDatasourceImpl
     implements SlaPolicyListRemoteDatasource {
   Future<List<Map<String, dynamic>>> fetchNames(String model, List ids) async {

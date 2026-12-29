@@ -7,6 +7,7 @@ import '../../../../app/themes/app_colors.dart';
 import '../../../../core/widgets/dialog_button_style.dart';
 import '../../../../core/widgets/edit_dropdown_field.dart';
 
+/// Asks how to convert a ticket into a CRM opportunity.
 class CovertOpportunityDialogWidget extends StatefulWidget {
   final BuildContext context;
   final int ticketId;

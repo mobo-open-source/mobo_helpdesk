@@ -10,6 +10,7 @@ import '../../../../core/widgets/list_group_widgets.dart';
 import '../bloc/ticket_bloc.dart';
 import 'activity_icon_map.dart';
 
+/// Lists the activities of a ticket and offers to schedule another.
 class ActivityDetailsDialog extends StatefulWidget {
   final String ticketName;
   final int ticketId;

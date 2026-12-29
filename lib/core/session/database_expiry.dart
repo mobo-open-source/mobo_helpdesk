@@ -5,7 +5,6 @@ import '../auth/services/auth_service.dart';
 import '../../features/login/presentation/pages/url_database_screen.dart';
 import '../navigation/navigation_keys.dart';
 import '../usecases/reset_session_usecase.dart';
-import '../utils/app_logger.dart';
 import '../widgets/snackbar.dart';
 import '../storage/session_token_store.dart';
 
@@ -71,8 +70,8 @@ class DatabaseExpiry {
       final info = await auth.getSessionInfo(url, sessionId);
       final value = info['expiration_date'];
       if (value is String && value.isNotEmpty) return value;
-    } catch (e) {
-      AppLogger.warning('Session info unavailable for expiry check: $e');
+    } catch (_) {
+      // The config parameter below may still carry the date.
     }
     try {
       final value = await auth.callKwWithSession(
@@ -91,8 +90,8 @@ class DatabaseExpiry {
         },
       );
       if (value is String && value.isNotEmpty) return value;
-    } catch (e) {
-      AppLogger.warning('Expiration parameter unavailable: $e');
+    } catch (_) {
+      // Without a date the database is not treated as expired.
     }
     return null;
   }
@@ -107,11 +106,19 @@ class DatabaseExpiry {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!(prefs.getBool('isLoggedIn') ?? false)) return false;
+      Object account() => (
+        prefs.getBool('isLoggedIn') ?? false,
+        prefs.getString('url') ?? '',
+        prefs.getString('database') ?? '',
+      );
+      final checked = account();
       final expired = await isExpired(
         serverUrl: prefs.getString('url') ?? '',
         sessionId: await SessionTokenStore.getActive() ?? '',
       );
-      if (!expired) return false;
+      // The answer is about the database that was in use when it was asked
+      // for; the user may have switched accounts since.
+      if (!expired || account() != checked) return false;
 
       await ResetSessionUseCase().execute();
       navigatorKey.currentState?.pushAndRemoveUntil(

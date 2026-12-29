@@ -14,14 +14,16 @@ abstract class LoginRepo {
 
   /// Determines whether the given database is an Enterprise instance.
   ///
-  /// Requires valid [url], [database], [username], and [password].
+  /// Requires valid [url], [database], [username], and [password]; a
+  /// signed-in [sessionId] is checked as it is instead of signing in.
   /// Returns `true` if the database is Enterprise, otherwise `false`.
   Future<bool> isEnterpriseDatabase(
     String url,
     String database,
     String username,
-    String password,
-  );
+    String password, {
+    String? sessionId,
+  });
 
   /// Loads previously stored URL history grouped by the given [protocol].
   ///
@@ -37,13 +39,15 @@ abstract class LoginRepo {
   /// Returns `null` if authentication fails.
   ///
   /// If [isAddAccount] is false, existing accounts may be cleared
-  /// before saving the new session.
+  /// before saving the new session. A signed-in [sessionId] (one Odoo's login
+  /// form opened) is kept as the sign-in instead of signing in again.
   Future<SessionModel?> login({
     required String url,
     required String database,
     required String username,
     required String password,
     bool isAddAccount = false,
+    String? sessionId,
   });
 
   /// Sends a password reset request for the given user [email].

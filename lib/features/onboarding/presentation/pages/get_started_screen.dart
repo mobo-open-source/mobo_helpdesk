@@ -52,6 +52,15 @@ class _GetStartedScreenState extends State<GetStartedScreen> {
     },
   ];
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Decoded up front, so a slide never slides in black.
+    for (final page in _pages) {
+      precacheImage(AssetImage(page['image']!), context);
+    }
+  }
+
   Future<void> _finish() async {
     try {
       final prefs = await SharedPreferences.getInstance();

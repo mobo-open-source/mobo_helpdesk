@@ -29,6 +29,7 @@ abstract class MainLayoutRemoteDatasource {
   Future<bool> checkAccess();
 }
 
+/// Reads the signed-in user and their access from the Odoo server.
 class MainLayoutRemoteDatasourceImpl implements MainLayoutRemoteDatasource {
   @override
   Future<List<MainLayoutEntity>> loadUser() async {

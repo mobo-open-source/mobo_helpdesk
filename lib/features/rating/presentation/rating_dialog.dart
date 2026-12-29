@@ -19,7 +19,6 @@ import 'package:flutter_rating_bar/flutter_rating_bar.dart';
 /// - "Skip for Now" (postpone) and "Never Ask Again" actions
 ///
 /// Use [RatingDialog.show] to display the dialog.
-
 class RatingDialog extends StatefulWidget {
   final Function(double, String) onGoodReview;
   final Function(double, String) onBadReview;

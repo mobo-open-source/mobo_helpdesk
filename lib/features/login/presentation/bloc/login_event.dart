@@ -32,10 +32,13 @@ class ProtocolChanged extends LoginEvent {
 class UrlChanged extends LoginEvent {
   final String url;
 
-  const UrlChanged(this.url);
+  /// The database to select if the server at [url] lists it.
+  final String? database;
+
+  const UrlChanged(this.url, {this.database});
 
   @override
-  List<Object?> get props => [url];
+  List<Object?> get props => [url, database];
 }
 
 /// Event triggered when a database is selected by the user.
@@ -73,6 +76,11 @@ class CredentialSubmit extends LoginEvent {
   final bool isAddAccount;
   final SessionModel? currentSession;
 
+  /// Whether the server hides its database list (`list_db = False`) but picks
+  /// its own database; [database] is then empty and the name is learned at
+  /// sign-in.
+  final bool serverPicksDatabase;
+
   const CredentialSubmit({
     required this.protocol,
     required this.url,
@@ -83,6 +91,7 @@ class CredentialSubmit extends LoginEvent {
     required this.password,
     this.isAddAccount = false,
     this.currentSession,
+    this.serverPicksDatabase = false,
   });
 
   @override
@@ -94,6 +103,7 @@ class CredentialSubmit extends LoginEvent {
     previousUrl,
     username,
     password,
+    serverPicksDatabase,
   ];
 }
 

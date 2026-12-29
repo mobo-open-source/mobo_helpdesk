@@ -37,4 +37,21 @@ class SessionModel {
     this.version,
     this.allowedCompanyIds = const [],
   });
+
+  /// The same session under the id Odoo renewed it to.
+  SessionModel withSessionId(String sessionId) => SessionModel(
+    sessionId: sessionId,
+    userName: userName,
+    userLogin: userLogin,
+    userId: userId,
+    serverVersion: serverVersion,
+    userLang: userLang,
+    partnerId: partnerId,
+    userTimezone: userTimezone,
+    companyId: companyId,
+    companyName: companyName,
+    isSystem: isSystem,
+    version: version,
+    allowedCompanyIds: allowedCompanyIds,
+  );
 }

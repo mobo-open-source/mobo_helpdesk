@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 import 'app/app.dart';
+import 'core/network/device_user_agent.dart';
 import 'core/services/company_service.dart';
 import 'core/services/theme_service.dart';
 import 'core/widgets/restart_widget.dart';
@@ -49,8 +50,10 @@ Future<void> main() async {
   ErrorWidget.builder = (FlutterErrorDetails details) =>
       const SizedBox.shrink();
 
-  await TrustedCertificates.load();
+  await TrustedCertificates.load(); 
   HttpOverrides.global = TrustedCertificateOverrides();
+  // Before the first request, so Odoo's Devices list names this phone.
+  await DeviceUserAgent.init();
   await SessionTokenStore.migrateFromPlaintext();
   await di.init();
 

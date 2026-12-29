@@ -7,6 +7,7 @@ import '../../../../core/widgets/api_validation_error.dart';
 import '../../domain/entities/ticket_entity.dart';
 import '../models/ticket_model.dart';
 
+/// What the ticket list reads.
 abstract class TicketListRemoteDatasource {
   Future<Map<String, dynamic>> loadTickets({
     required int limit,
@@ -204,6 +205,7 @@ List buildFilterDomain({required List<String>? filters, required int? userId}) {
   return finalDomain;
 }
 
+/// Reads the tickets from the Odoo server.
 class TicketListRemoteDatasourceImpl implements TicketListRemoteDatasource {
   /// Fetches related display data (Many2many / Many2one relations)
   /// for a given model and list of IDs.
